@@ -1,0 +1,24 @@
+{
+  "name": "lumberjack",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently \"vite\" \"npm --prefix server run dev\"",
+    "dev:client": "vite",
+    "dev:server": "npm --prefix server run dev",
+    "build": "tsc && vite build",
+    "build:server": "npm --prefix server run build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.5",
+    "typescript": "~6.0.2",
+    "vite": "^8.2.0",
+    "vitest": "^4.1.11"
+  },
+  "dependencies": {
+    "phaser": "^4.2.1"
+  }
+}

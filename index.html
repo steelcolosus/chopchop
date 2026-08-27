@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#1a3a5a" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>Chop Chop — Lumber Arcade</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🪓</text></svg>">
+    <!-- Critical CSS to prevent FOUC on reload -->
+    <style>
+      html,body{margin:0;background:#1a2a3a;overflow:hidden;font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
+      .items-panel,.items-grid,.item-card,.item-icon,.item-name,.item-tag,.item-desc,.item-meta,.howto,.items-toggle{box-sizing:border-box}
+      #game-wrapper{display:flex;align-items:center;justify-content:center;min-height:100vh;min-height:100dvh;background:linear-gradient(180deg,#1a3a5a 0%,#2a5a3a 100%);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+      #phaser-root{position:relative;width:min(100vw,540px);height:min(100dvh,960px);max-height:100dvh;aspect-ratio:540/960;overflow:hidden;background:#87CEEB;border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+      #phaser-root canvas{display:block;width:100%!important;height:100%!important}
+      .overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(8,20,32,.62);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);z-index:20;text-align:center;padding:24px;transition:opacity .25s,visibility .25s}
+      .overlay.hidden{opacity:0;visibility:hidden;pointer-events:none}
+      .hidden{display:none!important}
+      #hud{position:absolute;top:0;left:0;right:0;display:none;justify-content:space-between;padding:12px 14px;z-index:10}
+      #hint{position:absolute;left:0;right:0;bottom:96px;display:flex;justify-content:space-between;padding:0 24px;z-index:9}
+      #duel-hud,#incoming-banner,#powerup-slot,#opponent-minilane,#attack-anim,#neck-banner{display:none}
+      #duel-hud:not(.hidden),#incoming-banner:not(.hidden),#powerup-slot:not(.hidden),#opponent-minilane:not(.hidden),#attack-anim:not(.hidden),#neck-banner:not(.hidden){display:flex}
+      #powerup-slot{flex-direction:column}
+      #opponent-minilane{flex-direction:column}
+      .overlay-title{font-size:36px;font-weight:900;color:#fff;letter-spacing:-.02em;line-height:1;text-shadow:0 4px 12px rgba(0,0,0,.35),0 1px 0 rgba(0,0,0,.5);margin-bottom:8px}
+      .overlay-title span{color:#ffd23f}
+      .overlay-sub{color:rgba(255,255,255,.9);font-weight:600;font-size:15px;margin-bottom:18px;text-shadow:0 2px 6px rgba(0,0,0,.35)}
+      .start-card,.go-card{background:#fff;border-radius:18px;padding:18px 22px;box-shadow:0 12px 32px rgba(0,0,0,.28);min-width:240px;max-width:320px;width:100%}
+      .start-high-label,.go-label{font-size:11px;font-weight:800;letter-spacing:.1em;color:#6b7280}
+      .start-high-value,.go-value{font-size:28px;font-weight:900;color:#1a2a3a;line-height:1;margin:4px 0 6px}
+      .menu-buttons{display:flex;gap:12px;margin-top:16px}
+      .menu-btn{background:#fff;color:#1a2a3a;border:none;font-weight:900;font-size:15px;padding:12px 18px;border-radius:999px;cursor:pointer;box-shadow:0 6px 16px rgba(0,0,0,.18);touch-action:manipulation}
+      .menu-btn.primary{background:#ffd23f}
+      .menu-btn.duel{background:#1a2a3a;color:#fff;border:2px solid #ffd23f}
+      .menu-btn.small{padding:8px 14px;font-size:13px}
+      .tap-prompt{margin-top:16px;background:#1a2a3a;color:#fff;font-weight:800;font-size:15px;letter-spacing:.04em;padding:12px 18px;border-radius:999px;display:inline-flex;align-items:center;gap:8px;box-shadow:0 6px 16px rgba(0,0,0,.25)}
+      .duel-lobby-card{background:#fff;border-radius:18px;padding:18px;min-width:300px;max-width:340px;width:100%;box-shadow:0 12px 32px rgba(0,0,0,.28);display:flex;flex-direction:column;gap:10px}
+      .duel-input{width:100%;padding:10px 12px;border:2px solid #e5e7eb;border-radius:10px;font-weight:700;font-size:15px;outline:none}
+      .duel-input.code{text-align:center;letter-spacing:.18em;font-weight:900}
+      .duel-row{display:flex;gap:8px}
+      .duel-divider{text-align:center;font-weight:700;font-size:12px;color:#9ca3af}
+      .countdown-num{font-size:96px;font-weight:900;color:#fff;text-shadow:0 8px 20px rgba(0,0,0,.45);line-height:1}
+      #menu-overlay{z-index:30}#duel-lobby{z-index:31}#duel-result{z-index:32}#duel-countdown{z-index:33}
+    </style>
+  </head>
+  <body>
+    <div id="game-wrapper">
+      <div id="phaser-root">
+        <div id="hud" style="display:none">
+          <div class="hud-pill">★ <span id="hud-score">0</span></div>
+          <div class="hud-pill">BEST <span id="hud-high">0</span></div>
+          <button id="sound-toggle" aria-label="Toggle sound">🔊</button>
+        </div>
+
+        <div id="hint" class="hidden">
+          <div class="hint-side"><span>◀</span> TAP LEFT</div>
+          <div class="hint-side">TAP RIGHT <span>▶</span></div>
+        </div>
+
+        <!-- Duel HUD -->
+        <div id="duel-hud" class="hidden">
+          <div class="duel-top-bar">
+            <div class="duel-player you">
+              <div class="duel-name">YOU <span id="duel-you-score">0/80</span></div>
+              <div class="duel-progress"><div id="duel-you-bar" class="duel-bar you-bar"></div></div>
+            </div>
+            <div class="duel-vs">VS</div>
+            <div class="duel-player opp">
+              <div class="duel-name"><span id="duel-opp-name">WAITING…</span> <span id="duel-opp-score">0/80</span></div>
+              <div class="duel-progress"><div id="duel-opp-bar" class="duel-bar opp-bar"></div></div>
+            </div>
+          </div>
+          <div id="duel-status" class="duel-status hidden"></div>
+        </div>
+
+        <div id="incoming-banner" class="hidden"><span id="incoming-text">⚠ BRANCH IN 4</span></div>
+        <div id="powerup-slot" class="hidden"><div id="powerup-icon">—</div><div id="powerup-label">TAP SPACE</div></div>
+        <div id="opponent-minilane" class="hidden">
+          <div class="mini-label">LIVE</div>
+          <div id="mini-tree"></div>
+          <div id="mini-player">🪓</div>
+          <div id="mini-score">0</div>
+        </div>
+        <div id="attack-anim" class="hidden"></div>
+        <div id="neck-banner" class="hidden">NECK & NECK!</div>
+
+        <!-- Main Menu -->
+        <div id="menu-overlay" class="overlay">
+          <div class="overlay-title">CHOP <span>CHOP</span></div>
+          <div class="overlay-sub">Tap left or right to chop — avoid branches!</div>
+          <div class="start-card">
+            <div class="start-high-label">BEST SCORE</div>
+            <div id="menu-high" class="start-high-value">0</div>
+            <div style="font-size:13px; color:#6b7280; font-weight:600; line-height:1.3">Alternate sides quickly.<br/>Don't get hit by a branch.</div>
+          </div>
+          <div class="menu-buttons">
+            <button id="btn-play" class="menu-btn primary">▶ PLAY</button>
+            <button id="btn-duel" class="menu-btn duel">⚔ DUEL 1v1</button>
+          </div>
+          <div style="margin-top:10px; font-size:12px; color:rgba(255,255,255,0.75); font-weight:600">A / ← &nbsp;|&nbsp; D / → &nbsp;·&nbsp; Mouse or Touch · SPACE for Power-up</div>
+        </div>
+
+        <!-- Single Player Start (shown after PLAY) -->
+        <div id="start-overlay" class="overlay hidden">
+          <div class="overlay-title">CHOP <span>CHOP</span></div>
+          <div class="overlay-sub">Tap left or right to start</div>
+          <div class="start-card">
+            <div class="start-high-label">BEST SCORE</div>
+            <div id="start-high" class="start-high-value">0</div>
+            <div style="font-size:13px; color:#6b7280; font-weight:600; line-height:1.3">Tap left or right side to chop.</div>
+          </div>
+          <div class="tap-prompt">👆 TAP LEFT OR RIGHT TO START</div>
+          <button id="btn-back-from-single" class="menu-btn small" style="margin-top:12px">← MENU</button>
+        </div>
+
+        <!-- Duel Lobby -->
+        <div id="duel-lobby" class="overlay hidden">
+          <div class="overlay-title" style="font-size:30px">⚔ DUEL</div>
+          <div class="duel-lobby-card">
+            <input id="player-name-input" class="duel-input" placeholder="Your name" maxlength="12" value="" autocomplete="off" data-lpignore="true" data-form-type="other" />
+            <div class="duel-row">
+              <button id="btn-create-room" class="menu-btn primary" style="flex:1">CREATE GAME</button>
+            </div>
+            <div class="duel-divider">— or —</div>
+            <div class="duel-row">
+              <input id="room-code-input" class="duel-input code" placeholder="CODE" maxlength="4" style="flex:1; text-transform:uppercase" autocomplete="off" data-lpignore="true" data-form-type="other" />
+              <button id="btn-join-room" class="menu-btn">JOIN</button>
+            </div>
+            <div id="lobby-status" class="duel-lobby-status"></div>
+            <div id="room-code-display" class="hidden">
+              <div class="room-code-label">ROOM CODE</div>
+              <div id="room-code-value" class="room-code">----</div>
+              <div class="duel-lobby-status">Waiting for opponent… Share the code!</div>
+              <button id="btn-copy-code" class="menu-btn small">COPY CODE</button>
+            </div>
+          </div>
+          <!-- Items & Effects — shown before match starts -->
+          <div id="duel-items-info" class="items-panel">
+            <button id="btn-items-toggle" class="items-toggle" type="button" aria-expanded="false" aria-controls="items-grid">ⓘ ITEMS & EFFECTS <span class="chev">▾</span></button>
+            <div id="items-grid" class="items-grid hidden">
+              <div class="item-card offensive">
+                <div class="item-icon">🌿</div>
+                <div class="item-name">Branch Toss <span class="item-tag off">OFFENSIVE</span></div>
+                <div class="item-desc">Drops an extra <b>branch ahead</b> in the opponent’s tree.</div>
+                <div class="item-meta">⚠ IN <b>4</b> chops · telegraphed · never instant-kill</div>
+              </div>
+              <div class="item-card offensive">
+                <div class="item-icon">🔩</div>
+                <div class="item-name">Wedge <span class="item-tag off">OFFENSIVE</span></div>
+                <div class="item-desc">Next trunk segment needs <b>2 chops</b> to clear.</div>
+                <div class="item-meta">⚠ IN <b>4</b> · first chop breaks wedge (no advance), second clears</div>
+              </div>
+              <div class="item-card offensive">
+                <div class="item-icon">🍯</div>
+                <div class="item-name">Sap <span class="item-tag off">OFFENSIVE</span></div>
+                <div class="item-desc">For the next <b>5 chops</b> opponent recovers <b>~60% less</b> time.</div>
+                <div class="item-meta">⚠ IN <b>4</b> · creates pressure, not instant loss</div>
+              </div>
+              <div class="item-card defensive">
+                <div class="item-icon">🪖</div>
+                <div class="item-name">Helmet <span class="item-tag def">DEFENSIVE</span></div>
+                <div class="item-desc">Survives <b>one</b> otherwise fatal branch hit.</div>
+                <div class="item-meta">Consumed on trigger · does not save from time-out</div>
+              </div>
+              <div class="howto">
+                <b>Power appears</b> every ~15–20 chops as a golden trunk. <b>Left</b> and <b>right</b> show its two choices — chop from the side you want when it’s at the bottom. You can hold <b>one</b> tool: <b>SPACE</b> or tap the slot to fire (helmet is auto-use).
+              </div>
+            </div>
+          </div>
+          <button id="btn-back-menu" class="menu-btn small" style="margin-top:12px">← BACK</button>
+        </div>
+
+        <div id="duel-countdown" class="overlay hidden">
+          <div id="countdown-number" class="countdown-num">3</div>
+          <div class="overlay-sub" id="countdown-sub">Get Ready!</div>
+        </div>
+
+        <div id="game-over-overlay" class="overlay hidden">
+          <div class="overlay-title" style="font-size:32px">TIMBER!</div>
+          <div id="go-new-badge" class="badge-new hidden">★ NEW BEST!</div>
+          <div class="go-card">
+            <div class="go-row">
+              <div class="go-col">
+                <div class="go-label">SCORE</div>
+                <div id="go-score" class="go-value">0</div>
+              </div>
+              <div class="go-col">
+                <div class="go-label">BEST</div>
+                <div id="go-high" class="go-value">0</div>
+              </div>
+            </div>
+          </div>
+          <div class="menu-buttons">
+            <button id="btn-single-restart" class="menu-btn primary">↻ PLAY AGAIN</button>
+            <button id="btn-single-menu" class="menu-btn">← MENU</button>
+          </div>
+        </div>
+
+        <div id="duel-result" class="overlay hidden">
+          <div id="duel-result-title" class="overlay-title">VICTORY!</div>
+          <div id="duel-result-sub" class="overlay-sub">You won!</div>
+          <div class="go-card">
+            <div class="go-row">
+              <div class="go-col">
+                <div class="go-label">YOU</div>
+                <div id="duel-result-you" class="go-value">0</div>
+              </div>
+              <div class="go-col">
+                <div class="go-label">OPPONENT</div>
+                <div id="duel-result-opp" class="go-value">0</div>
+              </div>
+            </div>
+            <div id="duel-result-reason" style="font-size:12px; color:#6b7280; margin-top:8px"></div>
+          </div>
+          <div class="menu-buttons">
+            <button id="btn-rematch" class="menu-btn primary">↻ REMATCH</button>
+            <button id="btn-exit-duel" class="menu-btn">EXIT</button>
+          </div>
+          <div id="rematch-status" class="duel-lobby-status"></div>
+        </div>
+
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
